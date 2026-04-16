@@ -1,0 +1,238 @@
+---
+title: "Using Regolith in an Express.js server safely"
+description: "Build a ReDoS-immune Express.js server using Regolith to validate query parameters, with setup steps, curl examples, and a semver validator walkthrough."
+---
+
+Regolith is designed for server-side applications, and HTTP servers are exactly the kind of target that ReDoS attacks are aimed at. This page walks you through building a small Express.js server that uses Regolith to validate query parameters, and explains why linear-time regex matters in this context.
+
+## Why servers need linear-time regex
+
+An HTTP server accepts arbitrary input from the public internet. If a route handler applies a regex to user-supplied data — a common pattern for validation — an attacker can send a crafted input that causes a backtracking regex engine to consume 100% CPU for seconds or indefinitely. The server stops responding to all other requests: a denial of service without any exploit of authentication or authorization.
+
+Regolith eliminates this risk by guaranteeing **O(n)** execution time for any input. No matter what a client sends, the regex call returns in linear time relative to the input length.
+
+<Warning>
+  Regex validation on user-supplied HTTP query parameters, path segments, or request body fields is a common ReDoS attack surface. If you are running a public server, replace backtracking regex patterns with Regolith.
+</Warning>
+
+## What the example does
+
+The server exposes a single `GET /check` endpoint. It reads a `value` query parameter and uses two Regolith patterns to decide whether the value is an integer (`^\\d+$`) or a floating-point number (`^\\d*\\.\\d+$`). It returns a JSON object with `value`, `isInt`, and `isFloat` fields.
+
+Both patterns are constructed once at startup and reused across all requests — Regolith pattern objects are stateless and safe to share.
+
+## Setup
+
+<Steps>
+
+<Step title="Create the project">
+
+Create a new directory and initialize an npm project:
+
+```bash
+mkdir express-example
+cd express-example
+npm init -y
+```
+
+After `npm init` completes, open `package.json` and change `"type": "commonjs"` to `"type": "module"` so you can use ES module `import` syntax. Your `package.json` should look similar to this:
+
+```json
+{
+  "name": "express-example",
+  "version": "1.0.0",
+  "description": "",
+  "license": "ISC",
+  "author": "",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "@regolithjs/regolith": "^0.1.4",
+    "express": "^5.1.0"
+  }
+}
+```
+
+</Step>
+
+<Step title="Install dependencies">
+
+Install Express and Regolith together:
+
+```bash
+npm install express @regolithjs/regolith
+```
+
+</Step>
+
+<Step title="Write index.js">
+
+Create a file named `index.js` in your project root and add the following code. This is the complete server from `examples/simple-express/index.js`:
+
+```js
+import express from "express";
+import { Regolith } from "@regolithjs/regolith";
+
+const app = express();
+const port = 3000;
+
+// Create Regolith Regex patterns
+const intPattern = new Regolith("^\\d+$");
+const floatPattern = new Regolith("^\\d*\\.\\d+$");
+
+app.get("/check", (req, res) => {
+    const value = req.query.value;
+
+    if (!value) {
+        return res.status(400).send("Please provide a value query parameter");
+    }
+
+    // Run the test with Regolith pattern
+    const isInt = intPattern.test(value);
+    const isFloat = floatPattern.test(value);
+
+    res.json({
+        value,
+        isInt,
+        isFloat,
+    });
+});
+
+app.listen(port, () => {
+    console.log(`Example app listening on port ${port}`);
+});
+```
+
+The two patterns are created at module load time, not inside the route handler. This is intentional: constructing a `Regolith` pattern compiles the regex once. Reusing the same object across requests is both correct and efficient, because Regolith pattern objects are stateless — there is no `lastIndex` to reset between calls.
+
+</Step>
+
+<Step title="Start the server">
+
+Run the server:
+
+```bash
+node index.js
+```
+
+You should see:
+
+```
+Example app listening on port 3000
+```
+
+</Step>
+
+<Step title="Test with curl or a browser">
+
+**Integer input**
+
+```bash
+curl "http://localhost:3000/check?value=10"
+```
+
+```json
+{"value":"10","isInt":true,"isFloat":false}
+```
+
+**Float input**
+
+```bash
+curl "http://localhost:3000/check?value=10.2"
+```
+
+```json
+{"value":"10.2","isInt":false,"isFloat":true}
+```
+
+**Non-numeric input**
+
+```bash
+curl "http://localhost:3000/check?value=hello"
+```
+
+```json
+{"value":"hello","isInt":false,"isFloat":false}
+```
+
+**Missing parameter**
+
+```bash
+curl "http://localhost:3000/check"
+```
+
+```
+Please provide a value query parameter
+```
+
+You can also open `http://localhost:3000/check?value=10` directly in a browser to see the JSON response.
+
+</Step>
+
+</Steps>
+
+## How the patterns work
+
+| Pattern         | Matches                         | Example inputs    |
+|-----------------|---------------------------------|-------------------|
+| `^\\d+$`        | One or more digits, nothing else | `0`, `42`, `999` |
+| `^\\d*\\.\\d+$` | Optional digits, a dot, then one or more digits | `3.14`, `.5`, `0.001` |
+
+Both patterns use anchors (`^` and `$`) to ensure the entire value matches, not just a substring. A value like `12abc` is not an integer because `$` requires the match to extend to the end of the string.
+
+## Going further: the express-example semver validator
+
+The `examples/express-example/` directory in the Regolith repository contains a more complete server that validates semantic version strings. It uses three Regolith patterns and exposes several API endpoints:
+
+```js
+import { Regolith } from "@regolithjs/regolith";
+
+// Full semver: MAJOR.MINOR.PATCH with optional pre-release and build metadata
+const semverPattern = new Regolith(
+    "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$",
+);
+
+// Simplified pattern for basic MAJOR.MINOR.PATCH
+const basicSemverPattern = new Regolith("^\\d+\\.\\d+\\.\\d+$");
+
+// Pre-release tag detection, case-insensitive
+const preReleasePattern = new Regolith("-(alpha|beta|rc)\\.?\\d*", "i");
+```
+
+It also demonstrates `match()` with the global flag to extract all version strings from a block of free text:
+
+```js
+// Use global flag to find all version strings in a body of text
+const globalSemverPattern = new Regolith(
+    "(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?",
+    "g",
+);
+
+const matches = globalSemverPattern.match(text) || [];
+```
+
+This illustrates the same principle: patterns are created once and reused, and the `g` flag on `match()` returns every non-overlapping occurrence.
+
+<Tip>
+  When building an Express server, create all your Regolith pattern objects at the top level of the module, outside route handlers. This compiles each pattern once at startup rather than on every request.
+</Tip>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Basic usage" icon="book-open" href="/examples/basic-usage">
+    Full reference for every Regolith method with examples.
+  </Card>
+  <Card title="Migrating from RegExp" icon="arrow-right-left" href="/examples/migrating-from-regexp">
+    Side-by-side diffs for swapping RegExp calls to Regolith in existing code.
+  </Card>
+  <Card title="What is ReDoS?" icon="shield" href="/security/redos-explained">
+    A deeper look at how ReDoS attacks work and why linear-time engines prevent them.
+  </Card>
+  <Card title="API reference: methods" icon="code" href="/api/methods">
+    Full type signatures for test, match, replace, search, split, and exec.
+  </Card>
+</CardGroup>

@@ -1,0 +1,107 @@
+---
+title: 'Regolith instance properties: source, flags, and more'
+description: "Reference for all five Regolith read-only getters — source, flags, global, ignoreCase, and multiline — with return types and usage examples."
+---
+
+Every `Regolith` instance exposes five read-only properties that reflect the pattern and flags you supplied to the constructor. These getters are useful for introspecting an instance, logging, or writing generic utility functions that need to branch on how a regex was configured.
+
+## Properties
+
+<ResponseField name="source" type="string">
+  The original pattern string passed to the constructor, exactly as provided. Regolith does not normalise or escape the string — `source` returns the raw value you supplied.
+</ResponseField>
+
+<ResponseField name="flags" type="string">
+  The flags string passed to the constructor. Returns whatever string was provided, including the `g` flag even though the `g` flag has no effect on Rust's regex engine at compile time (it only changes the behaviour of `match` and `replace` at runtime).
+
+  If no flags were passed, returns an empty string `""`.
+</ResponseField>
+
+<ResponseField name="global" type="boolean">
+  `true` when the `g` flag was included in the flags string at construction time, `false` otherwise.
+
+  When `global` is `true`:
+  - `match` returns all non-overlapping matches instead of just the first.
+  - `replace` replaces every occurrence instead of only the first.
+</ResponseField>
+
+<ResponseField name="ignoreCase" type="boolean">
+  `true` when the `i` flag was included in the flags string at construction time, `false` otherwise.
+
+  When `ignoreCase` is `true`, pattern matching is case-insensitive across all methods.
+</ResponseField>
+
+<ResponseField name="multiline" type="boolean">
+  `true` when the `m` flag was included in the flags string at construction time, `false` otherwise.
+
+  When `multiline` is `true`, the anchors `^` and `$` match the start and end of each line rather than the start and end of the entire string.
+</ResponseField>
+
+## Example
+
+The following example creates two instances and inspects every property on each.
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    const r1 = new Regolith('\\d+', 'gi');
+
+    console.log(r1.source);      // "\\d+"
+    console.log(r1.flags);       // "gi"
+    console.log(r1.global);      // true
+    console.log(r1.ignoreCase);  // true
+    console.log(r1.multiline);   // false
+
+    const r2 = new Regolith('^\\w+', 'm');
+
+    console.log(r2.source);      // "^\\w+"
+    console.log(r2.flags);       // "m"
+    console.log(r2.global);      // false
+    console.log(r2.ignoreCase);  // false
+    console.log(r2.multiline);   // true
+
+    // No flags at all
+    const r3 = new Regolith('hello');
+
+    console.log(r3.flags);       // ""
+    console.log(r3.global);      // false
+    console.log(r3.ignoreCase);  // false
+    console.log(r3.multiline);   // false
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    const { Regolith } = require('@regolithjs/regolith');
+
+    const r1 = new Regolith('\\d+', 'gi');
+
+    console.log(r1.source);      // "\\d+"
+    console.log(r1.flags);       // "gi"
+    console.log(r1.global);      // true
+    console.log(r1.ignoreCase);  // true
+    console.log(r1.multiline);   // false
+
+    const r2 = new Regolith('^\\w+', 'm');
+
+    console.log(r2.source);      // "^\\w+"
+    console.log(r2.flags);       // "m"
+    console.log(r2.global);      // false
+    console.log(r2.ignoreCase);  // false
+    console.log(r2.multiline);   // true
+
+    // No flags at all
+    const r3 = new Regolith('hello');
+
+    console.log(r3.flags);       // ""
+    console.log(r3.global);      // false
+    console.log(r3.ignoreCase);  // false
+    console.log(r3.multiline);   // false
+    ```
+  </Tab>
+</Tabs>
+
+<Tip>
+  You can use the `source` and `flags` properties to reconstruct an equivalent native `RegExp` for debugging purposes: `new RegExp(r.source, r.flags)`. Keep in mind that the `s` (dotall) flag is stored in `flags` but is not reflected by a dedicated property on `Regolith`.
+</Tip>

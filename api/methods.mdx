@@ -1,0 +1,357 @@
+---
+title: 'Regolith instance methods: test, exec, match, and more'
+description: "Complete reference for all six Regolith methods — test, exec, match, replace, search, and split — with parameter types, return values, and code examples."
+---
+
+Once you have a `Regolith` instance, you use its six methods to match, extract, and transform strings. Each method mirrors the behaviour of its native JavaScript counterpart, with the key difference that Regolith runs every operation in linear time, eliminating the risk of ReDoS.
+
+---
+
+## test
+
+Checks whether the pattern matches anywhere in the input string.
+
+```ts
+test(input: string): boolean
+```
+
+<ParamField path="input" type="string" required>
+  The string to test against the compiled pattern.
+</ParamField>
+
+**Returns** `true` if the pattern matches at least once in `input`, `false` otherwise.
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    const r = new Regolith('\\d+');
+
+    r.test('I have 42 apples'); // true
+    r.test('no digits here');   // false
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    const { Regolith } = require('@regolithjs/regolith');
+
+    const r = new Regolith('\\d+');
+
+    r.test('I have 42 apples'); // true
+    r.test('no digits here');   // false
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## exec
+
+Runs the pattern against `input` and returns the full match plus any capture groups.
+
+```ts
+exec(input: string): Array<string> | null
+```
+
+<ParamField path="input" type="string" required>
+  The string to search.
+</ParamField>
+
+**Returns** an `Array<string>` where index `0` is the full match and subsequent indices hold each capture group in order. Unmatched optional groups are returned as empty strings. Returns `null` if there is no match.
+
+<Note>
+  Unlike native `RegExp.prototype.exec`, Regolith's `exec` always searches from the start — there is no stateful `lastIndex`. Call `exec` as many times as you like; results are deterministic.
+</Note>
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    const r = new Regolith('(\\w+)\\s+(\\w+)');
+
+    r.exec('John Doe');
+    // ["John Doe", "John", "Doe"]
+
+    r.exec('onlyoneword');
+    // null — no space between two word sequences
+
+    const date = new Regolith('(\\d{4})-(\\d{2})-(\\d{2})');
+    date.exec('2023-12-25');
+    // ["2023-12-25", "2023", "12", "25"]
+
+    date.exec('not a date');
+    // null
+
+    // Optional capture group — absent group becomes ""
+    const opt = new Regolith('(foo)(bar)?');
+    opt.exec('foo');
+    // ["foo", "foo", ""]
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    const { Regolith } = require('@regolithjs/regolith');
+
+    const r = new Regolith('(\\w+)\\s+(\\w+)');
+
+    r.exec('John Doe');
+    // ["John Doe", "John", "Doe"]
+
+    const date = new Regolith('(\\d{4})-(\\d{2})-(\\d{2})');
+    date.exec('2023-12-25');
+    // ["2023-12-25", "2023", "12", "25"]
+
+    date.exec('not a date');
+    // null
+
+    // Optional capture group — absent group becomes ""
+    const opt = new Regolith('(foo)(bar)?');
+    opt.exec('foo');
+    // ["foo", "foo", ""]
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## match
+
+Returns matched substrings from `input`. The behaviour depends on whether the `g` flag was set at construction time.
+
+```ts
+match(input: string): Array<string> | null
+```
+
+<ParamField path="input" type="string" required>
+  The string to search for matches.
+</ParamField>
+
+**Returns:**
+- **Without `g` flag** — an array containing the single first match, or `null` if there is no match.
+- **With `g` flag** — an array of all non-overlapping matches, or `null` if there are none. Capture groups are not included; use `exec` if you need them.
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    // Without g — returns first match only
+    const single = new Regolith('foo');
+    single.match('foofoo'); // ["foo"]
+    single.match('bar');    // null
+
+    // With g — returns every match
+    const all = new Regolith('\\d+', 'g');
+    all.match('I have 123 apples and 456 oranges');
+    // ["123", "456"]
+
+    all.match('no numbers');
+    // null
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    const { Regolith } = require('@regolithjs/regolith');
+
+    // Without g — returns first match only
+    const single = new Regolith('foo');
+    single.match('foofoo'); // ["foo"]
+    single.match('bar');    // null
+
+    // With g — returns every match
+    const all = new Regolith('\\d+', 'g');
+    all.match('I have 123 apples and 456 oranges');
+    // ["123", "456"]
+
+    all.match('no numbers');
+    // null
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## replace
+
+Replaces matched substrings in `input` with `replacement`. The `g` flag controls whether one or all occurrences are replaced.
+
+```ts
+replace(input: string, replacement: string): string
+```
+
+<ParamField path="input" type="string" required>
+  The original string to perform replacement on.
+</ParamField>
+
+<ParamField path="replacement" type="string" required>
+  The string to substitute in place of each match. You can reference capture groups using `$1`, `$2`, etc.
+</ParamField>
+
+**Returns** the resulting string after replacement. The original `input` is not mutated.
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    // Without g — replaces first occurrence only
+    const r = new Regolith('dog');
+    r.replace('dog cat dog', 'puppy');
+    // "puppy cat dog"
+
+    // With g — replaces every occurrence
+    const rg = new Regolith('dog', 'g');
+    rg.replace('dog cat dog', 'puppy');
+    // "puppy cat puppy"
+
+    // Normalise whitespace
+    const ws = new Regolith('\\s+', 'g');
+    ws.replace('hello   world  test', ' ');
+    // "hello world test"
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    const { Regolith } = require('@regolithjs/regolith');
+
+    // Without g — replaces first occurrence only
+    const r = new Regolith('dog');
+    r.replace('dog cat dog', 'puppy');
+    // "puppy cat dog"
+
+    // With g — replaces every occurrence
+    const rg = new Regolith('dog', 'g');
+    rg.replace('dog cat dog', 'puppy');
+    // "puppy cat puppy"
+
+    // Normalise whitespace
+    const ws = new Regolith('\\s+', 'g');
+    ws.replace('hello   world  test', ' ');
+    // "hello world test"
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## search
+
+Returns the character index of the first match in `input`.
+
+```ts
+search(input: string): number
+```
+
+<ParamField path="input" type="string" required>
+  The string to search.
+</ParamField>
+
+**Returns** the zero-based index of the start of the first match, or `-1` if the pattern does not match anywhere in the input.
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    const r = new Regolith('world');
+
+    r.search('hello world'); // 6
+    r.search('goodbye');     // -1
+
+    const digits = new Regolith('\\d+');
+    digits.search('abc123def'); // 3
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    const { Regolith } = require('@regolithjs/regolith');
+
+    const r = new Regolith('world');
+
+    r.search('hello world'); // 6
+    r.search('goodbye');     // -1
+
+    const digits = new Regolith('\\d+');
+    digits.search('abc123def'); // 3
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## split
+
+Splits `input` at each position where the pattern matches, returning an array of the pieces between matches.
+
+```ts
+split(input: string, limit?: number): Array<string>
+```
+
+<ParamField path="input" type="string" required>
+  The string to split.
+</ParamField>
+
+<ParamField path="limit" type="number">
+  The maximum number of pieces to return. When `limit` is `n`, the string is split into at most `n` parts: the first `n - 1` splits are made and the remainder of the string becomes the last element, unsplit.
+
+  If omitted or `0`, all splits are made and the full array is returned.
+</ParamField>
+
+**Returns** an `Array<string>` of the substrings between matches. If the pattern does not match, the array contains `input` as its only element.
+
+<Warning>
+  Regolith's `limit` semantics match Rust's `splitn` behaviour. When `limit` is `2`, you get `["first", "rest of string"]` — the remainder is kept intact, not discarded. This differs from some other languages.
+</Warning>
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    // Split on comma — no limit
+    const csv = new Regolith(',');
+    csv.split('apple,banana,cherry');
+    // ["apple", "banana", "cherry"]
+
+    // Split on whitespace runs
+    const ws = new Regolith('\\s+');
+    ws.split('hello   world  test');
+    // ["hello", "world", "test"]
+
+    // With limit — at most 2 pieces
+    csv.split('a,b,c', 2);
+    // ["a", "b,c"]
+
+    // Multiple delimiters via character class
+    const multi = new Regolith('[,|]');
+    multi.split('apple,banana|cherry');
+    // ["apple", "banana", "cherry"]
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    const { Regolith } = require('@regolithjs/regolith');
+
+    // Split on comma — no limit
+    const csv = new Regolith(',');
+    csv.split('apple,banana,cherry');
+    // ["apple", "banana", "cherry"]
+
+    // Split on whitespace runs
+    const ws = new Regolith('\\s+');
+    ws.split('hello   world  test');
+    // ["hello", "world", "test"]
+
+    // With limit — at most 2 pieces
+    csv.split('a,b,c', 2);
+    // ["a", "b,c"]
+
+    // Multiple delimiters via character class
+    const multi = new Regolith('[,|]');
+    multi.split('apple,banana|cherry');
+    // ["apple", "banana", "cherry"]
+    ```
+  </Tab>
+</Tabs>

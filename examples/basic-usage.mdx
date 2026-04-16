@@ -1,0 +1,344 @@
+---
+title: "Basic usage: core Regolith methods with examples"
+description: "Use Regolith's test, match, replace, search, split, and exec methods with real TypeScript and JavaScript examples covering flags and capture groups."
+---
+
+Regolith exposes a familiar API that mirrors JavaScript's built-in `RegExp`, but backed by a linear-time Rust engine that prevents ReDoS attacks. This page covers every core method with practical examples you can run today.
+
+## Pattern matching with `test()`
+
+`test()` returns `true` if the pattern matches anywhere in the input string, and `false` if it does not. It is the simplest way to validate input.
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    // Match only digit sequences
+    const pattern = new Regolith("^\\d+$");
+
+    console.log(pattern.test("12345")); // true
+    console.log(pattern.test("Hello")); // false
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    import { Regolith } from '@regolithjs/regolith';
+
+    // Match only digit sequences
+    const pattern = new Regolith("^\\d+$");
+
+    console.log(pattern.test("12345")); // true
+    console.log(pattern.test("Hello")); // false
+    ```
+  </Tab>
+</Tabs>
+
+You can also match against a word pattern with the global flag:
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    const pattern = new Regolith("dog", "g");
+
+    console.log(pattern.test("my dog")); // true
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    import { Regolith } from '@regolithjs/regolith';
+
+    const pattern = new Regolith("dog", "g");
+
+    console.log(pattern.test("my dog")); // true
+    ```
+  </Tab>
+</Tabs>
+
+<Tip>
+  Double-escape backslashes when writing patterns as strings. The pattern `\d` (match a digit) becomes `"\\d"` in a string literal.
+</Tip>
+
+## Global matching with `match()`
+
+`match()` finds all occurrences of the pattern in the input and returns them as an array of strings. Use the `g` flag to enable global matching. It returns `null` if there are no matches.
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    const sentence = "dog, cat, dog";
+    const dogPattern = new Regolith("dog", "g");
+
+    console.log(dogPattern.match(sentence));
+    // ['dog', 'dog']
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    import { Regolith } from '@regolithjs/regolith';
+
+    const sentence = "dog, cat, dog";
+    const dogPattern = new Regolith("dog", "g");
+
+    console.log(dogPattern.match(sentence));
+    // ['dog', 'dog']
+    ```
+  </Tab>
+</Tabs>
+
+From the README, here is the same pattern applied to a different sentence:
+
+```js
+import { Regolith } from '@regolithjs/regolith';
+
+const sentence = 'crab, snail, crab';
+const crabPattern = new Regolith('crab', 'g');
+
+console.log(crabPattern.match(sentence));
+// ['crab', 'crab']
+```
+
+## Replacing text with `replace()`
+
+`replace()` substitutes matches with a replacement string. Without the `g` flag it replaces only the first match; with `g` it replaces all occurrences.
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    const sentence = "dog, cat, dog";
+    const dogPattern = new Regolith("dog", "g");
+
+    // Replace all occurrences
+    console.log(dogPattern.replace(sentence, "puppy"));
+    // 'puppy, cat, puppy'
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    import { Regolith } from '@regolithjs/regolith';
+
+    const sentence = "dog, cat, dog";
+    const dogPattern = new Regolith("dog", "g");
+
+    // Replace all occurrences
+    console.log(dogPattern.replace(sentence, "puppy"));
+    // 'puppy, cat, puppy'
+    ```
+  </Tab>
+</Tabs>
+
+From the README, replacing in a `crab`/`snail` sentence:
+
+```js
+import { Regolith } from '@regolithjs/regolith';
+
+const sentence = 'crab, snail, crab';
+const crabPattern = new Regolith('crab', 'g');
+
+console.log(crabPattern.replace(sentence, 'snake'));
+// 'snake, snail, snake'
+```
+
+## Finding position with `search()`
+
+`search()` returns the zero-based index of the first match, or `-1` if the pattern does not match anywhere in the string.
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    const sentence = "dog, cat, dog";
+    const catPattern = new Regolith("cat");
+
+    console.log(catPattern.search(sentence));
+    // 5
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    import { Regolith } from '@regolithjs/regolith';
+
+    const sentence = "dog, cat, dog";
+    const catPattern = new Regolith("cat");
+
+    console.log(catPattern.search(sentence));
+    // 5
+    ```
+  </Tab>
+</Tabs>
+
+From the README, `snail` appears at index 6 in `'crab, snail, crab'`:
+
+```js
+import { Regolith } from '@regolithjs/regolith';
+
+const sentence = 'crab, snail, crab';
+
+const snailPattern = new Regolith('snail');
+console.log(snailPattern.search(sentence));
+// 6
+```
+
+## Splitting strings with `split()`
+
+`split()` divides a string at every match of the pattern and returns the resulting array of substrings. Pass an optional second argument to limit the number of splits.
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    // Split on comma or pipe
+    const splitPattern = new Regolith("[,\\|]");
+
+    console.log(splitPattern.split("apple,banana|orange"));
+    // ['apple', 'banana', 'orange']
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    import { Regolith } from '@regolithjs/regolith';
+
+    // Split on comma or pipe
+    const splitPattern = new Regolith("[,\\|]");
+
+    console.log(splitPattern.split("apple,banana|orange"));
+    // ['apple', 'banana', 'orange']
+    ```
+  </Tab>
+</Tabs>
+
+Pass a limit to get at most that many substrings. Regolith uses Rust's `splitn` semantics: with `limit=2` you get 2 pieces, where the second piece is the remainder of the string unsplit:
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    const splitPattern = new Regolith("[,\\|]");
+
+    console.log(splitPattern.split("apple,banana|orange", 2));
+    // ['apple', 'banana|orange']
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    import { Regolith } from '@regolithjs/regolith';
+
+    const splitPattern = new Regolith("[,\\|]");
+
+    console.log(splitPattern.split("apple,banana|orange", 2));
+    // ['apple', 'banana|orange']
+    ```
+  </Tab>
+</Tabs>
+
+## Capture groups with `exec()`
+
+`exec()` returns an array where the first element is the full match and subsequent elements are the captured groups. It returns `null` when there is no match.
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    const namePattern = new Regolith("(\\w+)\\s+(\\w+)");
+    const result = namePattern.exec("John Doe");
+
+    console.log(result);
+    // ['John Doe', 'John', 'Doe']
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    import { Regolith } from '@regolithjs/regolith';
+
+    const namePattern = new Regolith("(\\w+)\\s+(\\w+)");
+    const result = namePattern.exec("John Doe");
+
+    console.log(result);
+    // ['John Doe', 'John', 'Doe']
+    ```
+  </Tab>
+</Tabs>
+
+`result[0]` is the full match (`'John Doe'`), `result[1]` is the first capture group (`'John'`), and `result[2]` is the second (`'Doe'`).
+
+<Note>
+  Regolith does not support named capture groups or backreferences, because those features require a backtracking engine and create ReDoS vulnerability. Use indexed access (`result[1]`, `result[2]`, etc.) instead.
+</Note>
+
+## Using flags
+
+Pass a flags string as the second argument to the `Regolith` constructor. Regolith supports three flags:
+
+| Flag | Property      | Effect                                          |
+|------|---------------|-------------------------------------------------|
+| `g`  | `global`      | Enable global matching (used by `match`)        |
+| `i`  | `ignoreCase`  | Match case-insensitively                        |
+| `m`  | `multiline`   | Make `^` and `$` match line boundaries          |
+
+You can read the active flags back through the pattern's properties:
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    const pattern = new Regolith("dog", "g");
+
+    console.log(pattern.source);      // 'dog'
+    console.log(pattern.flags);       // 'g'
+    console.log(pattern.global);      // true
+    console.log(pattern.ignoreCase);  // false
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    import { Regolith } from '@regolithjs/regolith';
+
+    const pattern = new Regolith("dog", "g");
+
+    console.log(pattern.source);      // 'dog'
+    console.log(pattern.flags);       // 'g'
+    console.log(pattern.global);      // true
+    console.log(pattern.ignoreCase);  // false
+    ```
+  </Tab>
+</Tabs>
+
+Multiple flags can be combined in a single string:
+
+```ts
+import { Regolith } from '@regolithjs/regolith';
+
+// Case-insensitive global match
+const pattern = new Regolith("hello", "gi");
+
+console.log(pattern.match("Hello hello HELLO"));
+// ['Hello', 'hello', 'HELLO']
+```
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Express server example" icon="server" href="/examples/express-server">
+    See Regolith used inside a live HTTP server to validate query parameters safely.
+  </Card>
+  <Card title="Migrating from RegExp" icon="arrow-right-left" href="/examples/migrating-from-regexp">
+    Side-by-side comparison of every API surface so you can migrate your existing patterns.
+  </Card>
+  <Card title="API reference: methods" icon="code" href="/api/methods">
+    Full type signatures and return values for every method.
+  </Card>
+  <Card title="API reference: properties" icon="list" href="/api/properties">
+    Documentation for `source`, `flags`, `global`, `ignoreCase`, and `multiline`.
+  </Card>
+</CardGroup>

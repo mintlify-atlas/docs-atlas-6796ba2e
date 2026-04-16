@@ -1,0 +1,61 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "Regolith",
+  "projectDescription": "A server-side TypeScript and JavaScript regex library immune to ReDoS attacks, powered by Rust's linear-time regex engine under the hood.",
+  "theme": "luma",
+  "primaryColor": "#8c8c8f",
+  "lightColor": "#272728",
+  "darkColor": "#d6d6d6",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": ["introduction", "installation", "quickstart"]
+          },
+          {
+            "group": "API Reference",
+            "pages": ["api/constructor", "api/methods", "api/properties"]
+          },
+          {
+            "group": "Security",
+            "pages": ["security/redos-explained", "security/linear-vs-exponential", "security/tradeoffs"]
+          },
+          {
+            "group": "Examples",
+            "pages": ["examples/basic-usage", "examples/express-server", "examples/migrating-from-regexp"]
+          },
+          {
+            "group": "Contributing",
+            "pages": ["contributing/development", "contributing/testing"]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Linear worst-case time complexity — immune to ReDoS attacks",
+    "Drop-in replacement for JavaScript's built-in RegExp",
+    "Powered by Rust's battle-tested regex crate via napi-rs bindings",
+    "Supports common flags: global (g), case-insensitive (i), multiline (m), dotall (s)",
+    "Full method parity: test, exec, match, replace, search, split",
+    "Works across 13+ platforms including Linux, macOS, Windows, ARM, and RISC-V",
+    "Server-side focus — ideal for Node.js backends and APIs"
+  ],
+  "publicApiSurface": [
+    "new Regolith(pattern: string, flags?: string)",
+    "Regolith.test(input: string): boolean",
+    "Regolith.exec(input: string): Array<string> | null",
+    "Regolith.match(input: string): Array<string> | null",
+    "Regolith.replace(input: string, replacement: string): string",
+    "Regolith.search(input: string): number",
+    "Regolith.split(input: string, limit?: number): Array<string>",
+    "Regolith.source: string",
+    "Regolith.flags: string",
+    "Regolith.global: boolean",
+    "Regolith.ignoreCase: boolean",
+    "Regolith.multiline: boolean"
+  ]
+}

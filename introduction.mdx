@@ -1,0 +1,105 @@
+---
+title: "Regolith: ReDoS-immune regex for TypeScript and JS"
+description: "Learn what Regolith is, why standard JavaScript regex is vulnerable to denial-of-service attacks, and how Regolith's linear-time Rust engine solves the problem."
+---
+
+Regolith is a TypeScript and JavaScript library that replaces the built-in `RegExp` with a Rust-powered engine that guarantees linear worst-case time complexity. This page explains the problem Regolith solves, how it works, and where it fits into your stack.
+
+## The ReDoS problem
+
+Standard JavaScript and TypeScript use a backtracking regex engine. For most patterns and inputs this works fine, but certain combinations of pattern and input cause the engine to explore an exponentially large number of execution paths before giving up. An attacker who discovers a vulnerable pattern in your server can send crafted input that makes a single regex call consume 100% CPU for seconds — or indefinitely. This is called a **Regular Expression Denial of Service (ReDoS)** attack.
+
+For example, a pattern like `^(a+)+$` matched against the string `"aaaaaaaaaaaaaaaaab"` forces standard `RegExp` to backtrack through millions of combinations. The work grows exponentially with input length. Regolith handles the same pattern in linear time because it uses a finite automaton rather than backtracking.
+
+<Warning>
+  ReDoS vulnerabilities are common in production code. CVE-2025-5889 in the `brace-expansion` package — used by 42.5 million GitHub projects — is a recent example. The root cause is always the same: a backtracking regex engine.
+</Warning>
+
+## How Regolith prevents ReDoS
+
+Regolith wraps the [Rust `regex` crate](https://docs.rs/regex/latest/regex/) using [napi-rs](https://github.com/napi-rs/napi-rs) native bindings. The Rust `regex` crate is built on finite automata (NFA/DFA) and guarantees **O(n)** time complexity in the length of the input, for any pattern. This means there is no input an attacker can craft that causes Regolith to run longer than linear time.
+
+The trade-off is that two regex features — **backreferences** and **look-around** — are not supported. These features are the ones that make backtracking engines vulnerable, so the Rust `regex` crate excludes them by design. If your patterns don't use those features (most don't), Regolith is a drop-in replacement.
+
+<Note>
+  See [Security trade-offs](/security/tradeoffs) for a detailed discussion of backreferences, look-around, and what to do if you use them.
+</Note>
+
+## Key benefits
+
+**Linear time complexity.** Regolith's worst-case runtime grows linearly with input size, not exponentially. Patterns that hang `RegExp` for seconds complete in microseconds with Regolith.
+
+**Drop-in replacement.** Regolith exposes the same methods as `RegExp`: `test`, `exec`, `match`, `replace`, `search`, and `split`. You can swap `new RegExp(...)` for `new Regolith(...)` with minimal changes.
+
+**Rust-powered performance.** The underlying Rust `regex` crate is one of the fastest regex engines available. You get security without sacrificing throughput.
+
+**TypeScript-first.** Type definitions are generated directly from the Rust bindings by napi-rs, so you get accurate autocomplete and type checking out of the box.
+
+**Pre-built native binaries.** Regolith ships compiled `.node` binaries for all major platforms. You don't need a Rust toolchain to use it.
+
+## Drop-in replacement
+
+Migrating from `RegExp` is straightforward for the vast majority of patterns:
+
+```ts
+// Before — vulnerable to ReDoS
+const pattern = new RegExp("^\\d+$");
+
+// After — linear time, same API
+import { Regolith } from '@regolithjs/regolith';
+const pattern = new Regolith("^\\d+$");
+
+pattern.test("12345"); // true
+pattern.test("Hello"); // false
+```
+
+The constructor accepts the same arguments: a pattern string and an optional flags string (`g`, `i`, `m`).
+
+## Platform support
+
+Regolith ships pre-built native binaries for the following platforms, verified in continuous integration:
+
+| Platform               | Status     |
+|------------------------|------------|
+| Arm 64 Apple Darwin    | Working    |
+| Arm 64 Linux Android   | Working    |
+| Arm 64 Linux GNU       | Working    |
+| Arm 64 Linux MUSL      | Working    |
+| Arm 64 PC Windows MSVC | Working    |
+| Arm v7 Linux GNU       | Working    |
+| Arm v7 Linux MUSL      | Working    |
+| x86-64 Linux MUSL      | Working    |
+| x86-64 FreeBSD         | Not tested |
+| i686 PC Windows MSVC   | Working    |
+| Arm v7 Linux Android   | Working    |
+| Universal Apple Darwin | Working    |
+| RISC-V 64 GC Linux GNU | Working    |
+
+<Note>
+  Regolith is designed for **server-side** Node.js. Client-side bundlers (Webpack, Vite with `"use client"`) are not yet supported because `.node` native binaries cannot be bundled for the browser. See [Security trade-offs](/security/tradeoffs#limitations) for more detail and the roadmap for WASM support.
+</Note>
+
+## The npm package
+
+Install from npm as `@regolithjs/regolith`. The package includes JavaScript entry point, TypeScript definitions, and platform-detection logic that loads the correct pre-built binary automatically.
+
+```ts
+import { Regolith } from '@regolithjs/regolith';
+```
+
+## Explore further
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Install Regolith with npm, yarn, or pnpm and verify your setup.
+  </Card>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Write your first ReDoS-immune regex pattern in under 5 minutes.
+  </Card>
+  <Card title="What is ReDoS?" icon="shield" href="/security/redos-explained">
+    A deeper look at how ReDoS attacks work and real-world CVE examples.
+  </Card>
+  <Card title="API reference" icon="code" href="/api/constructor">
+    Full documentation for the `Regolith` class — constructor, methods, and properties.
+  </Card>
+</CardGroup>

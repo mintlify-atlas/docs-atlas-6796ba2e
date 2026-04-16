@@ -1,0 +1,121 @@
+---
+title: "Regolith constructor: creating safe regex instances"
+description: "Instantiate Regolith with a pattern string and optional flags. Patterns compile through Rust's linear-time engine; unsupported syntax throws at construction time."
+---
+
+The `Regolith` constructor compiles your regex pattern using Rust's `regex` crate, which guarantees linear-time matching. You call it once per pattern, and the resulting instance exposes the full set of matching methods. If the pattern is invalid — or uses features the engine does not support, such as look-around or backreferences — the constructor throws immediately, so unsafe patterns never reach your matching code.
+
+## Syntax
+
+```ts
+new Regolith(pattern: string, flags?: string)
+```
+
+## Parameters
+
+<ParamField path="pattern" type="string" required>
+  The regular expression pattern to compile. The syntax follows Rust's [`regex` crate](https://docs.rs/regex/latest/regex/#syntax), which is a strict subset of PCRE. The following features are **not** supported and will cause the constructor to throw:
+
+  - Backreferences (e.g. `\1`)
+  - Look-ahead assertions (e.g. `(?=foo)`)
+  - Look-behind assertions (e.g. `(?<=foo)`)
+
+  All other common features — character classes, quantifiers, anchors, alternation, non-capturing groups, and Unicode — work as expected.
+</ParamField>
+
+<ParamField path="flags" type="string">
+  An optional string of flag characters. You can combine flags in any order. Supported flags are:
+
+  | Flag | Name        | Effect |
+  |------|-------------|--------|
+  | `g`  | global      | `match` returns all matches; `replace` replaces all occurrences |
+  | `i`  | ignore case | Pattern matching becomes case-insensitive |
+  | `m`  | multiline   | `^` and `$` match the start and end of each line, not just the whole string |
+  | `s`  | dotall      | `.` matches newline characters (`\n`) in addition to all other characters |
+
+  If omitted or `null`, no flags are applied.
+</ParamField>
+
+## Return value
+
+A `Regolith` instance ready for matching. The instance is immutable — the pattern and flags are fixed at construction time.
+
+## Error handling
+
+The constructor throws a native `Error` with `code: "InvalidArg"` when:
+
+- The pattern contains unsupported syntax (look-around, backreferences)
+- The pattern is otherwise malformed (e.g. unbalanced brackets)
+
+<Warning>
+  Because Regolith rejects look-ahead and look-behind at construction time, patterns that work in native JavaScript `RegExp` may throw here. This is intentional — those features can enable catastrophic backtracking.
+</Warning>
+
+## Examples
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    // Basic pattern — no flags
+    const digits = new Regolith('\\d+');
+
+    // Case-insensitive matching
+    const greeting = new Regolith('hello', 'i');
+
+    // Global, case-insensitive
+    const words = new Regolith('\\w+', 'gi');
+
+    // Multiline — ^ and $ match line boundaries
+    const lineStart = new Regolith('^\\w+', 'm');
+
+    // Dotall — . matches newlines
+    const block = new Regolith('.+', 's');
+
+    // Combined flags
+    const combined = new Regolith('[a-z]+', 'gims');
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```js
+    const { Regolith } = require('@regolithjs/regolith');
+
+    // Basic pattern — no flags
+    const digits = new Regolith('\\d+');
+
+    // Case-insensitive matching
+    const greeting = new Regolith('hello', 'i');
+
+    // Global, case-insensitive
+    const words = new Regolith('\\w+', 'gi');
+
+    // Multiline — ^ and $ match line boundaries
+    const lineStart = new Regolith('^\\w+', 'm');
+
+    // Dotall — . matches newlines
+    const block = new Regolith('.+', 's');
+
+    // Combined flags
+    const combined = new Regolith('[a-z]+', 'gims');
+    ```
+  </Tab>
+</Tabs>
+
+### Handling invalid patterns
+
+```ts
+import { Regolith } from '@regolithjs/regolith';
+
+try {
+  // Look-ahead is not supported — this throws
+  const r = new Regolith('foo(?=bar)');
+} catch (err) {
+  console.error(err.code);    // "InvalidArg"
+  console.error(err.message); // "Invalid regex pattern: ... look-around ..."
+}
+```
+
+<Note>
+  Wrapping the constructor in a `try/catch` block is the recommended pattern when you accept user-supplied regex strings.
+</Note>

@@ -1,0 +1,153 @@
+---
+title: "Migrate from RegExp to Regolith"
+description: "A step-by-step guide to replacing JavaScript's built-in RegExp with Regolith for ReDoS-immune pattern matching with minimal code changes."
+---
+
+Regolith is designed to be a drop-in replacement for JavaScript's built-in `RegExp`. In most cases, migration requires only changing the import and the constructor call — all method names and signatures stay the same.
+
+## Change the import
+
+The only mandatory change is replacing `RegExp` with `Regolith` from the package.
+
+```ts
+import { Regolith } from '@regolithjs/regolith'; // [!code ++]
+
+// Before
+const pattern = new RegExp("^\\d+$", "i"); // [!code --]
+// After
+const pattern = new Regolith("^\\d+$", "i"); // [!code ++]
+```
+
+## Method compatibility
+
+All six core methods work identically to `RegExp` string methods.
+
+### test()
+
+```ts
+const pattern = new Regolith("^\\d+$");
+
+pattern.test("12345"); // true
+pattern.test("hello"); // false
+```
+
+Behavior is identical to `RegExp.prototype.test()`.
+
+### exec()
+
+```ts
+const pattern = new Regolith("(\\w+)\\s+(\\w+)");
+const result = pattern.exec("John Doe");
+// result: ['John Doe', 'John', 'Doe']
+```
+
+Returns an array with the full match at index 0 followed by capture groups — same as native `exec()`.
+
+<Note>
+Regolith's `exec()` is stateless. It does not have a `lastIndex` property and always searches from the beginning of the input. If your code relies on advancing `lastIndex` between calls, use `match()` with the `g` flag instead.
+</Note>
+
+### match()
+
+```ts
+// Single match (no 'g' flag)
+const pattern = new Regolith("crab");
+pattern.match("my crab ferris"); // ['crab']
+
+// All matches ('g' flag)
+const globalPattern = new Regolith("crab", "g");
+globalPattern.match("crab, snail, crab"); // ['crab', 'crab']
+```
+
+### replace()
+
+```ts
+const sentence = "crab, snail, crab";
+const pattern = new Regolith("crab", "g");
+
+pattern.replace(sentence, "snake"); // 'snake, snail, snake'
+```
+
+Without the `g` flag, only the first occurrence is replaced — matching `String.prototype.replace()` behavior.
+
+### search()
+
+```ts
+const pattern = new Regolith("snail");
+pattern.search("crab, snail, crab"); // 6
+pattern.search("crab, crab");        // -1
+```
+
+Returns the index of the first match, or `-1` if not found — identical to `String.prototype.search()`.
+
+### split()
+
+```ts
+const pattern = new Regolith("[,\\|]");
+pattern.split("apple,banana|orange"); // ['apple', 'banana', 'orange']
+
+// With limit
+pattern.split("apple,banana|orange", 2); // ['apple', 'banana|orange']
+```
+
+<Warning>
+The `limit` parameter in Regolith (backed by Rust's `splitn`) keeps the remainder as the last element when the limit is reached, which differs slightly from JavaScript's `String.prototype.split()` behavior where excess segments are dropped.
+</Warning>
+
+## Property compatibility
+
+All RegExp properties are available as getters on the `Regolith` instance.
+
+```ts
+const pattern = new Regolith("^\\d+$", "gi");
+
+pattern.source;      // '^\\d+$'
+pattern.flags;       // 'gi'
+pattern.global;      // true
+pattern.ignoreCase;  // true
+pattern.multiline;   // false
+```
+
+## What is NOT supported
+
+Regolith intentionally excludes two RegExp features that are the primary cause of ReDoS vulnerabilities:
+
+| Feature | RegExp | Regolith |
+|---|---|---|
+| Backreferences (`\1`, `\2`) | Supported | Not supported |
+| Lookahead (`(?=...)`, `(?!...)`) | Supported | Not supported |
+| Lookbehind (`(?<=...)`, `(?<!...)`) | Supported | Not supported |
+| Named capture groups (`(?<name>...)`) | Supported | Not supported |
+| `lastIndex` property | Supported | Not available |
+
+If your pattern uses any of these features, Regolith will throw an error at construction time rather than silently producing incorrect results.
+
+```ts
+// This will throw — backreferences are not supported
+const pattern = new Regolith("(foo)\\1");
+// Error: Invalid regex pattern: ...
+```
+
+<Tip>
+Most production regex patterns do not use backreferences or look-around. If yours do, consider refactoring the logic into application code — this often results in clearer, more maintainable code anyway.
+</Tip>
+
+## Quick reference
+
+| Feature | RegExp | Regolith |
+|---|---|---|
+| `new RegExp(pattern, flags)` | ✓ | `new Regolith(pattern, flags)` |
+| `.test(input)` | ✓ | ✓ identical |
+| `.exec(input)` | ✓ | ✓ stateless (no `lastIndex`) |
+| `.match(input)` | via `String` | ✓ identical |
+| `.replace(input, str)` | via `String` | ✓ identical |
+| `.search(input)` | via `String` | ✓ identical |
+| `.split(input, limit?)` | via `String` | ✓ (see limit note) |
+| `.source` | ✓ | ✓ identical |
+| `.flags` | ✓ | ✓ identical |
+| `.global` | ✓ | ✓ identical |
+| `.ignoreCase` | ✓ | ✓ identical |
+| `.multiline` | ✓ | ✓ identical |
+| Backreferences | ✓ | Not supported |
+| Look-around | ✓ | Not supported |
+| `lastIndex` | ✓ | Not available |

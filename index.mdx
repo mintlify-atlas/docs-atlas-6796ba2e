@@ -1,97 +1,81 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Regolith: ReDoS-immune regex for TypeScript and JavaScript"
+description: "Regolith is a drop-in RegExp replacement that uses Rust's linear-time regex engine to eliminate ReDoS vulnerabilities in your Node.js applications."
 ---
 
-## Setting up
+Regolith is a server-side TypeScript and JavaScript library that replaces the built-in `RegExp` with a Rust-powered regex engine that guarantees linear worst-case time complexity. This means patterns that would cause catastrophic backtracking and denial-of-service in standard JavaScript regex run safely and predictably with Regolith.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Install Regolith via npm, yarn, or pnpm and add it to your Node.js project in seconds.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Write your first ReDoS-immune regex pattern and see it working in minutes.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="API Reference" icon="code" href="/api/constructor">
+    Explore the full Regolith class — constructor, methods, and properties.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="What is ReDoS?" icon="shield" href="/security/redos-explained">
+    Understand how Regular Expression Denial of Service attacks work and why they matter.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## Why Regolith?
 
-Everything you need to create world-class documentation.
+The default `RegExp` in JavaScript and TypeScript has exponential worst-case time complexity. A carefully crafted input string can cause a regex match to run for seconds, minutes, or indefinitely — bringing your server to a halt. This class of vulnerability is called **ReDoS** (Regular Expression Denial of Service).
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+Regolith solves this by wrapping the [Rust `regex` crate](https://docs.rs/regex/latest/regex/), which uses finite automata to guarantee **linear** time complexity regardless of the input. If the same pattern takes 5 seconds with standard `RegExp`, Regolith handles it in microseconds.
 
-## Need inspiration?
+```ts quickstart.ts
+import { Regolith } from '@regolithjs/regolith';
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+// This pattern is catastrophically vulnerable in standard RegExp
+// With Regolith it runs in linear time, always
+const pattern = new Regolith("^(a+)+$");
+
+pattern.test("aaaaaaaaaaaaaaaaaab"); // completes instantly
+```
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="Linear time complexity" icon="chart-line">
+    Guaranteed O(n) worst case — no exponential backtracking, ever.
+  </Card>
+  <Card title="Drop-in replacement" icon="arrows-rotate">
+    Same API as `RegExp`: `test`, `exec`, `match`, `replace`, `search`, `split`.
+  </Card>
+  <Card title="Cross-platform" icon="microchip">
+    Pre-built native binaries for 13+ platforms including Linux, macOS, Windows, and ARM.
+  </Card>
+  <Card title="TypeScript-first" icon="brackets-curly">
+    Ships with full TypeScript type definitions generated directly from source.
+  </Card>
+</CardGroup>
+
+## Get started
+
+<Steps>
+  <Step title="Install the package">
+    ```bash
+    npm install @regolithjs/regolith
+    ```
+  </Step>
+  <Step title="Import and create a pattern">
+    ```ts
+    import { Regolith } from '@regolithjs/regolith';
+
+    const pattern = new Regolith("^\\d+$");
+    ```
+  </Step>
+  <Step title="Use it like RegExp">
+    ```ts
+    pattern.test("12345");  // true
+    pattern.test("Hello");  // false
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  Regolith is designed for **server-side** use with Node.js. Client-side bundlers (e.g., Webpack with `use client`) are not yet supported. See [Limitations](/security/tradeoffs#limitations) for details.
+</Note>

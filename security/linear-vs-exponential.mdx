@@ -1,0 +1,149 @@
+---
+title: "Linear vs exponential regex time complexity in practice"
+description: "Compare NFA/DFA linear-time engines to backtracking engines, see which languages use which approach, and learn how Regolith inherits Rust's O(n) guarantee."
+---
+
+Not all regex engines behave the same way when they encounter a difficult pattern. Regolith guarantees linear-time execution for every pattern and every input, while JavaScript's built-in `RegExp` can degrade to exponential time. This page explains the algorithmic difference, shows which languages use which approach, and demonstrates the practical performance gap with a side-by-side example.
+
+## What linear time means for regex
+
+A **linear-time regex engine** processes each character of the input exactly once. Its runtime grows as O(n) in the length of the input string — if you double the input, the match takes roughly twice as long, never more.
+
+Linear-time engines are built on **finite automata**: the engine converts your regex pattern into a graph of states (an NFA — Non-deterministic Finite Automaton) and then simulates all possible states in parallel as it reads each input character. Because all active states are tracked simultaneously, the engine never needs to revisit a character. Once it has read the last character, it either has a match or it doesn't.
+
+The trade-off is that NFA simulation requires more memory (to track all active states at once) and cannot support features that require looking backward in the input, like backreferences.
+
+## What exponential time means for regex
+
+A **backtracking regex engine** takes a different approach. It tries one path through the pattern, and if that path fails it backs up (backtracks) and tries the next alternative. For most patterns this is fast — dead ends are reached in constant time and the engine makes quick forward progress.
+
+The problem is that certain pattern structures — nested quantifiers, overlapping alternation — have an exponential number of possible paths. When none of those paths match and the input is long, the engine must try all of them before returning `false`. The runtime grows as O(2^n), which means adding even a single character to the input can double execution time.
+
+This is not a bug. Backtracking is how these engines achieve features like backreferences (`\1`, `\2`) and look-around (`(?=...)`, `(?<=...)`). The capability comes with the performance risk.
+
+## Which languages use which approach
+
+The table below summarizes the worst-case complexity for the default regex library in several popular languages, along with observed execution time for the pattern `(a+)+b` against an input of 30 repeated `a`s followed by `c`:
+
+| Language / Runtime         | Worst-case complexity | Notes                                     |
+|----------------------------|-----------------------|-------------------------------------------|
+| Rust (`regex` crate)       | **Linear**            | NFA/DFA, backreferences excluded by design |
+| Go (`regexp` package)      | **Linear**            | RE2-based engine                          |
+| Java (`java.util.regex`)   | Exponential           | Backtracking NFA                          |
+| Python (`re` module)       | Exponential           | Backtracking NFA                          |
+| JavaScript (`RegExp`)      | Exponential           | Backtracking NFA                          |
+| TypeScript (`RegExp`)      | Exponential           | Same V8 engine as JavaScript              |
+| PHP (`preg_*`)             | Exponential           | PCRE (backtracking)                       |
+
+<Warning>
+  Both JavaScript and TypeScript use the same underlying engine — V8's `RegExp`, which is a backtracking NFA. Neither language has a linear-time default regex engine.
+</Warning>
+
+The ECMA specification does not require linear-time execution, and there is no indication that V8, SpiderMonkey, or JavaScriptCore plan to switch. The exponential worst case is a structural property of these engines, not a fixable bug.
+
+## How Rust's `regex` crate achieves linear time
+
+The Rust [`regex` crate](https://docs.rs/regex/latest/regex/) is built around a hybrid NFA/DFA algorithm. When you compile a pattern, the crate builds an NFA. At match time it either simulates the NFA directly (tracking all active states in parallel) or lazily constructs a DFA on the fly, caching states as they are needed.
+
+The key design decision is explicit: the crate **does not support backreferences or look-around**. Its documentation states this directly. By excluding those features, the crate can guarantee that no pattern ever causes exponential backtracking. Every supported pattern runs in O(n) time, for every input.
+
+This is the same approach used by Google's RE2 library (which powers Go's `regexp` package). It is a deliberate algorithmic choice, not a limitation that will be removed in a future version.
+
+## How Regolith inherits the guarantee
+
+Regolith wraps the Rust `regex` crate using [napi-rs](https://github.com/napi-rs/napi-rs), which generates native Node.js bindings from Rust code. The `Regolith` class in JavaScript calls directly into the compiled Rust binary — there is no JavaScript reimplementation of the regex algorithm.
+
+Because the Rust engine does the matching work, Regolith inherits the O(n) linear-time guarantee exactly. There is no additional layer of indirection that could reintroduce backtracking.
+
+The binding is defined in `src/lib.rs`:
+
+```rust
+use regex::Regex;
+
+#[napi]
+pub struct Regolith {
+    regex: Regex,  // ← the Rust regex crate's compiled pattern
+    // ...
+}
+
+#[napi]
+impl Regolith {
+    pub fn test(&self, input: String) -> bool {
+        self.regex.is_match(&input)  // ← delegates directly to Rust's linear engine
+    }
+}
+```
+
+Every call to `regolith.test(input)` in JavaScript is a call to Rust's `Regex::is_match`, which runs in linear time.
+
+## Side-by-side performance comparison
+
+The examples below use the same vulnerable patterns from `safetycheck.js`. The left tab shows what happens with `RegExp`; the right tab shows Regolith.
+
+<Tabs>
+  <Tab title="Without Regolith">
+    All three patterns time out with JavaScript's `RegExp` when given a matching-length adversarial input. The patterns are taken directly from `examples/safetycheck.js`.
+
+    ```js
+    // Nested quantifiers: (a+)+b
+    const p1 = new RegExp("(a+)+b");
+    p1.test("a".repeat(25) + "c");
+    // → still running after 5 seconds (TIMEOUT)
+
+    // Overlapping alternation: (a|a)*b
+    const p2 = new RegExp("(a|a)*b");
+    p2.test("a".repeat(25) + "c");
+    // → still running after 5 seconds (TIMEOUT)
+
+    // Nested greedy with anchors: ^(a*)*$
+    const p3 = new RegExp("^(a*)*$");
+    p3.test("a".repeat(25) + "b");
+    // → still running after 5 seconds (TIMEOUT)
+    ```
+
+    Because JavaScript is single-threaded, each of these operations blocks the event loop for the full timeout duration. A server handling one of these requests cannot respond to any other request while the regex runs.
+  </Tab>
+  <Tab title="With Regolith">
+    The same patterns complete in milliseconds with Regolith, regardless of input length.
+
+    ```js
+    import { Regolith } from "@regolithjs/regolith";
+
+    // Nested quantifiers: (a+)+b
+    const p1 = new Regolith("(a+)+b");
+    p1.test("a".repeat(25) + "c");
+    // → false (returned in < 5ms)
+
+    // Overlapping alternation: (a|a)*b
+    const p2 = new Regolith("(a|a)*b");
+    p2.test("a".repeat(25) + "c");
+    // → false (returned in < 5ms)
+
+    // Nested greedy with anchors: ^(a*)*$
+    const p3 = new Regolith("^(a*)*$");
+    p3.test("a".repeat(25) + "b");
+    // → false (returned in < 5ms)
+    ```
+
+    Regolith processes each input character exactly once. The runtime is proportional to the input length, so increasing the input from 25 characters to 25,000 characters increases execution time proportionally — not exponentially.
+  </Tab>
+</Tabs>
+
+## What this means for your server
+
+An attacker who finds a vulnerable `RegExp` pattern in a public API endpoint only needs to send a single request with a crafted input to block your server. The request itself is cheap to make and expensive for your server to process.
+
+Switching to Regolith removes this attack surface entirely for the patterns you migrate. Because Regolith is designed as a drop-in replacement with the same constructor signature and method names, migrating a pattern is usually a one-line change:
+
+```ts
+// Before
+const pattern = new RegExp("^([a-z]+)+$", "i");
+
+// After
+import { Regolith } from '@regolithjs/regolith';
+const pattern = new Regolith("^([a-z]+)+$", "i");
+```
+
+<Note>
+  Regolith does not support backreferences or look-around. If your patterns use those features, you will need to restructure them. See [Security trade-offs](/security/tradeoffs) for guidance on what to do in that case.
+</Note>

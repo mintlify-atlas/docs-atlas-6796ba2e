@@ -1,0 +1,62 @@
+---
+title: "Testing Regolith: TypeScript, JavaScript, and Rust"
+description: "Run the Regolith test suite for both the Node.js library and the Rust bindings. Covers the 93 JS tests with Ava and Rust unit tests with cargo test."
+---
+
+Regolith has two separate test suites: one for the TypeScript/JavaScript library using [Ava](https://github.com/avajs/ava), and one for the underlying Rust bindings using Cargo's built-in test runner. Both should pass before you submit a pull request.
+
+## JavaScript / TypeScript tests
+
+The JS test suite runs against the compiled native binary and covers all public methods and properties of the `Regolith` class.
+
+```bash
+yarn test
+```
+
+This runs the 93 tests located in `__test__/index.spec.mjs`. A passing run looks like:
+
+```
+  93 tests passed
+```
+
+<Note>
+You must run `yarn build` (or `yarn build:debug`) before running `yarn test`. The tests import the compiled `.node` binary — there is no TypeScript transpilation step.
+</Note>
+
+### What the tests cover
+
+The test file exercises every method and property:
+
+- `test()` — basic matching, anchors, special characters
+- `exec()` — capture groups, missing optional groups (returns `""`)
+- `match()` — single match and global (`g` flag) all-matches behavior
+- `replace()` — first-occurrence and global replace
+- `search()` — index returned, `-1` on no match
+- `split()` — delimiter splitting with and without the `limit` parameter
+- `source`, `flags`, `global`, `ignoreCase`, `multiline` — property getters
+
+## Rust unit tests
+
+The Rust tests run directly against the library source without the Node.js layer, useful for testing low-level behavior of the bindings.
+
+```bash
+cargo test
+```
+
+The Rust tests live in `src/lib.rs` under `#[cfg(test)]` and cover the same methods as the JS suite: `test`, `exec`, `match_str`, `replace`, `search`, `split`, and all getter properties.
+
+## Running both suites
+
+To run the full test suite in sequence:
+
+```bash
+yarn build && yarn test && cargo test
+```
+
+## CI
+
+All tests run automatically on every pull request via GitHub Actions. The CI matrix covers 13+ platforms including Linux (x64, ARM, MUSL), macOS (Apple Silicon and universal), and Windows (x64, ARM, i686). See the [CI workflow](https://github.com/JakeRoggenbuck/regolith/blob/main/.github/workflows/CI.yml) for the full matrix.
+
+<Tip>
+If you add a new feature or fix a bug, add a corresponding test in `__test__/index.spec.mjs` to prevent regressions. Follow the existing Ava test style in that file.
+</Tip>

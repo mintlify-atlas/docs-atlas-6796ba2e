@@ -1,80 +1,159 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: "Quickstart: your first ReDoS-immune regex pattern"
+description: "Go from a fresh install to using Regolith's test, match, replace, search, and split methods with working TypeScript examples in under 5 minutes."
 ---
 
-## Get started in three steps
+This quickstart walks you through installing Regolith and using every core method of the `Regolith` class. By the end you'll have working examples for `test`, `match`, `replace`, `search`, and `split` — all running with linear-time safety.
 
-Get your documentation site running locally and make your first customization.
+<Steps>
 
-### Step 1: Set up your local environment
+<Step title="Install Regolith">
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+Add the package to your project:
 
-### Step 2: Deploy your changes
+<CodeGroup>
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+```bash npm
+npm install @regolithjs/regolith
+```
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+```bash yarn
+yarn add @regolithjs/regolith
+```
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+```bash pnpm
+pnpm add @regolithjs/regolith
+```
 
-### Step 3: Go live
+</CodeGroup>
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+Requirements: Node.js 10 or later. No Rust toolchain required — pre-built native binaries are downloaded automatically for your platform.
 
-## Next steps
+</Step>
 
-Now that you have your docs running, explore these key features:
+<Step title="Test a pattern">
+
+Import `Regolith` and create your first pattern. The constructor takes a pattern string and an optional flags string, just like `RegExp`.
+
+```ts
+import { Regolith } from '@regolithjs/regolith';
+
+const pattern = new Regolith("^\\d+$");
+
+console.log(pattern.test("12345")); // true
+console.log(pattern.test("Hello")); // false
+```
+
+`test` returns `true` if the pattern matches the input string, and `false` otherwise. This is equivalent to `RegExp.prototype.test`.
+
+<Tip>
+  The pattern string uses the same syntax as JavaScript regex literals. Remember to double-escape backslashes in string form: `"\\d"` is the pattern `\d`.
+</Tip>
+
+</Step>
+
+<Step title="Use flags">
+
+Pass a flags string as the second argument to the constructor. Regolith supports `g` (global), `i` (case-insensitive), and `m` (multiline).
+
+```ts
+import { Regolith } from '@regolithjs/regolith';
+
+// Global flag — match all occurrences
+const globalPattern = new Regolith("crab", "g");
+console.log(globalPattern.test("my crab ferris")); // true
+console.log(globalPattern.global);                 // true
+
+// Case-insensitive flag
+const casePattern = new Regolith("hello", "i");
+console.log(casePattern.test("Hello World")); // true
+console.log(casePattern.ignoreCase);          // true
+```
+
+You can read the flags back with the `flags`, `global`, `ignoreCase`, and `multiline` property accessors.
+
+</Step>
+
+<Step title="Match, replace, search, and split">
+
+Regolith exposes the same methods you'd find on `String.prototype` when used with `RegExp`, but called directly on the pattern object.
+
+**`match` — find all occurrences**
+
+```ts
+import { Regolith } from '@regolithjs/regolith';
+
+const sentence = "crab, snail, crab";
+const crabPattern = new Regolith("crab", "g");
+
+console.log(crabPattern.match(sentence));
+// ['crab', 'crab']
+```
+
+**`replace` — substitute matches**
+
+```ts
+const sentence = "crab, snail, crab";
+const crabPattern = new Regolith("crab", "g");
+
+console.log(crabPattern.replace(sentence, "snake"));
+// 'snake, snail, snake'
+```
+
+**`search` — find the index of the first match**
+
+```ts
+const sentence = "crab, snail, crab";
+const snailPattern = new Regolith("snail");
+
+console.log(snailPattern.search(sentence));
+// 6
+```
+
+`search` returns the zero-based index of the first match, or `-1` if there is no match.
+
+**`split` — divide a string on a pattern**
+
+```ts
+const splitPattern = new Regolith("[,\\|]");
+
+console.log(splitPattern.split("apple,banana|orange"));
+// ['apple', 'banana', 'orange']
+```
+
+**`exec` — extract capture groups**
+
+```ts
+const namePattern = new Regolith("(\\w+)\\s+(\\w+)");
+const result = namePattern.exec("John Doe");
+
+console.log(result);
+// ['John Doe', 'John', 'Doe']
+```
+
+`exec` returns an array where the first element is the full match and subsequent elements are the captured groups, or `null` if there is no match.
+
+</Step>
+
+<Step title="Read the API reference">
+
+You now know the full surface area of the `Regolith` class. For complete method signatures, parameter types, and return values, see the API reference:
 
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Constructor" icon="brackets-curly" href="/api/constructor">
+    Pattern string syntax, flag options, and how the constructor maps to `RegExp`.
+  </Card>
+  <Card title="Methods" icon="code" href="/api/methods">
+    Full signatures for `test`, `exec`, `match`, `replace`, `search`, and `split`.
+  </Card>
+  <Card title="Properties" icon="list" href="/api/properties">
+    Read-only accessors: `source`, `flags`, `global`, `ignoreCase`, `multiline`.
+  </Card>
+  <Card title="What is ReDoS?" icon="shield" href="/security/redos-explained">
+    Understand why Regolith's linear-time engine matters for server security.
+  </Card>
 </CardGroup>
 
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>
+</Step>
+
+</Steps>

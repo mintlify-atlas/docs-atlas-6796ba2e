@@ -1,0 +1,107 @@
+---
+title: "Installing Regolith in your Node.js project"
+description: "Add the @regolithjs/regolith package to your project with npm, yarn, or pnpm, verify Node.js requirements, and confirm the native binary loaded correctly."
+---
+
+This page covers how to install `@regolithjs/regolith` in a Node.js project, what gets installed, and how to confirm everything is working before you write your first pattern.
+
+## Prerequisites
+
+Regolith requires **Node.js 10 or later**. You do not need Rust, a C compiler, or any other build toolchain — the package ships pre-compiled native binaries for all supported platforms.
+
+<Tip>
+  Run `node --version` to confirm your Node.js version. Upgrade to at least v10 if you see a lower number.
+</Tip>
+
+## Install the package
+
+<CodeGroup>
+
+```bash npm
+npm install @regolithjs/regolith
+```
+
+```bash yarn
+yarn add @regolithjs/regolith
+```
+
+```bash pnpm
+pnpm add @regolithjs/regolith
+```
+
+</CodeGroup>
+
+That single command is all you need. There are no peer dependencies and no post-install compilation steps for end users.
+
+## What gets installed
+
+When you install `@regolithjs/regolith`, npm (or your package manager) does two things:
+
+1. **Installs the JavaScript entry point.** `index.js` detects your current platform and architecture at runtime, then loads the matching native binary.
+2. **Downloads the native binary package for your platform.** For example, on a 64-bit Linux machine running glibc, npm also installs `@regolithjs/regolith-linux-x64-gnu`, which contains the compiled `.node` file built from Rust.
+
+The `.node` file is a native addon produced by [napi-rs](https://github.com/napi-rs/napi-rs). It wraps the [Rust `regex` crate](https://docs.rs/regex/latest/regex/) and exposes the `Regolith` class to JavaScript. No Rust toolchain is required at install time or runtime — the binary is pre-compiled for each supported platform.
+
+### Supported platforms
+
+Pre-built binaries are available for all platforms listed in [Platform support](/introduction#platform-support). If you're on a supported platform, installation resolves the correct binary automatically. If you see an error like `Unsupported OS` or `Failed to load native binding`, check the platform table and open a [GitHub issue](https://github.com/JakeRoggenbuck/regolith/issues).
+
+## Smoke test
+
+After installing, verify Regolith loads correctly by running this snippet:
+
+```ts
+import { Regolith } from '@regolithjs/regolith';
+
+const pattern = new Regolith("^\\d+$");
+
+console.log(pattern.test("12345")); // true
+console.log(pattern.test("Hello")); // false
+```
+
+If you see `true` then `false` printed to the console, the native binary loaded and the pattern matched correctly. You're ready to use Regolith in your project.
+
+### CommonJS projects
+
+If your project uses `require` instead of `import`, Regolith also works with CommonJS:
+
+```js
+const { Regolith } = require('@regolithjs/regolith');
+
+const pattern = new Regolith("^\\d+$");
+console.log(pattern.test("12345")); // true
+```
+
+## TypeScript setup
+
+Regolith ships with TypeScript type definitions (`index.d.ts`) generated directly by napi-rs. No `@types/` package is needed. If you're using TypeScript, the `Regolith` class is fully typed including the constructor, all methods, and all property accessors.
+
+```ts
+import { Regolith } from '@regolithjs/regolith';
+
+// TypeScript knows the constructor signature:
+// new Regolith(pattern: string, flags?: string)
+const pattern = new Regolith("\\w+", "gi");
+
+// TypeScript knows test() returns boolean
+const result: boolean = pattern.test("hello");
+```
+
+## Client-side limitation
+
+<Warning>
+  Regolith uses `.node` native binaries and is designed for **server-side Node.js only**. Client-side bundlers (Webpack, Vite, esbuild) cannot bundle `.node` files for the browser. If you attempt to import Regolith in a `"use client"` React component or similar client bundle, you will see an error like `No loader is configured for ".node" files`.
+
+  Use Regolith in Node.js servers, API routes, serverless functions, and CLI tools. For client-side regex safety, the WASM-based approach is tracked in [issue #40](https://github.com/JakeRoggenbuck/regolith/issues/40).
+</Warning>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    See all core Regolith methods in action with real code examples.
+  </Card>
+  <Card title="API reference" icon="code" href="/api/constructor">
+    Full documentation for the `Regolith` constructor, all methods, and properties.
+  </Card>
+</CardGroup>

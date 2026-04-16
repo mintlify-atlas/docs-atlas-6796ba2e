@@ -1,0 +1,134 @@
+---
+title: "ReDoS attacks explained: what they are and why they matter"
+description: "Understand ReDoS attacks, how catastrophic backtracking works in JavaScript's RegExp, and why a single crafted request can take your server offline."
+---
+
+Regolith exists because JavaScript's built-in `RegExp` can be weaponized against your server with nothing more than a carefully crafted string. This page explains what ReDoS attacks are, how they exploit backtracking regex engines, and why the problem is widespread in real production software.
+
+## What is a ReDoS attack?
+
+A **Regular Expression Denial of Service (ReDoS)** attack occurs when an attacker sends input to your server that causes a regex match to run for an abnormally long time — sometimes seconds, sometimes indefinitely. Because JavaScript is single-threaded, a regex operation that consumes 100% CPU blocks the event loop and makes your server unresponsive to all other requests.
+
+The attack does not require elevated privileges, authentication bypass, or a network intrusion. The attacker only needs to find a vulnerable regex pattern in your code and send the right string as input. A single HTTP request can take a server offline.
+
+## How catastrophic backtracking works
+
+Standard regex engines — including JavaScript's `RegExp` — use a technique called **backtracking**. When the engine tries to match a pattern and hits a dead end, it backs up and tries a different path. For most patterns and inputs, backtracking is fast because dead ends are reached quickly.
+
+The problem arises with certain pattern structures where the engine cannot rule out paths efficiently. Instead of failing fast, it explores an exponentially growing number of alternatives before giving up. This is called **catastrophic backtracking**.
+
+Consider the pattern `(a+)+b` matched against the string `"aaaaaaaaac"` (many `a`s followed by a character that can never match `b`):
+
+1. The outer `+` tries matching one group of `a+`.
+2. The inner `a+` greedily consumes all `a`s.
+3. The engine looks for `b`, fails, and backtracks.
+4. The inner `a+` tries giving up one `a`, and the outer `+` tries creating a second group.
+5. This process repeats for every possible way to divide the `a`s between groups.
+
+The number of ways to partition `n` characters grows exponentially with `n`. With 25 `a`s followed by `c`, JavaScript's `RegExp` does not finish within 5 seconds.
+
+## Vulnerable pattern structures
+
+Three pattern types are the most common sources of catastrophic backtracking:
+
+**Nested quantifiers** — a quantifier applied to a group that itself contains a quantifier:
+
+```js
+// (a+)+b
+// The outer + wraps the inner a+, creating exponential path explosion
+const pattern = new RegExp("(a+)+b");
+pattern.test("a".repeat(25) + "c"); // hangs for seconds
+```
+
+**Overlapping alternation** — two alternatives that can match the same characters:
+
+```js
+// (a|a)*b
+// Both branches of | match the same character, so the engine
+// explores every possible split before failing
+const pattern = new RegExp("(a|a)*b");
+pattern.test("a".repeat(25) + "c"); // hangs for seconds
+```
+
+**Nested greedy quantifiers with anchors** — a greedy quantifier inside another, anchored so the engine cannot short-circuit:
+
+```js
+// ^(a*)*$
+// Greedy a* inside greedy *, anchored at both ends forces
+// exhaustive backtracking on non-matching input
+const pattern = new RegExp("^(a*)*$");
+pattern.test("a".repeat(25) + "b"); // hangs for seconds
+```
+
+<Warning>
+  These patterns are not contrived examples. Variations of nested quantifiers and overlapping alternation appear in real-world email validators, URL parsers, and other common input-validation code.
+</Warning>
+
+## Real-world impact: CVE-2025-5889
+
+Knowing these patterns are dangerous is one thing; understanding how far the damage spreads is another. In 2025, a ReDoS vulnerability was disclosed as [CVE-2025-5889](https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2025-5889) in the `brace-expansion` npm package — a widely used utility for shell-style brace expansion.
+
+The `brace-expansion` package is a dependency of approximately **42.5 million** other projects on GitHub. That means a single vulnerable regex pattern in one package potentially exposed tens of millions of downstream projects.
+
+Patching required backporting fixes across four major version lines (versions 1, 2, 3, and 4). Even with that effort, the real cost is measured in the engineering time required for every downstream project to update its dependency — roughly 42 million pull requests, 42 million CI runs, and millions of engineering hours to address a single pattern.
+
+<Note>
+  This is not a criticism of the `brace-expansion` maintainers. The vulnerability is a consequence of JavaScript's regex engine, not a programming mistake. Any developer using `RegExp` with complex patterns is exposed to the same risk.
+</Note>
+
+## Why JavaScript's `RegExp` is vulnerable
+
+JavaScript and TypeScript both use a **backtracking NFA** (Non-deterministic Finite Automaton) as their regex engine. This architecture supports the full set of regex features including backreferences and look-around, but it cannot guarantee better than exponential worst-case time for all patterns.
+
+The ECMA specification does not require linear-time execution, and no major JavaScript runtime — V8 (Node.js, Chrome), SpiderMonkey (Firefox), or JavaScriptCore (Safari) — guarantees it. This is a structural property of the language, not a bug that will be patched away.
+
+## A concrete comparison using the safety check example
+
+The `safetycheck.js` example in the Regolith repository demonstrates the difference directly. It runs each vulnerable pattern against both `RegExp` and `Regolith` with a 5-second timeout:
+
+```js
+import { Regolith } from "@regolithjs/regolith";
+
+// Wrap execution with a timeout to detect hanging patterns
+function runWithTimeout(fn, timeout) {
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+            reject(new Error("TIMEOUT"));
+        }, timeout);
+
+        try {
+            const result = fn();
+            clearTimeout(timer);
+            resolve(result);
+        } catch (error) {
+            clearTimeout(timer);
+            reject(error);
+        }
+    });
+}
+
+// Nested quantifiers attack
+const attackInput = "a".repeat(25) + "c";
+
+// RegExp times out after 5 seconds — VULNERABLE
+const jsRegex = new RegExp("(a+)+b");
+await runWithTimeout(() => jsRegex.test(attackInput), 5000);
+// → Error: TIMEOUT
+
+// Regolith returns in milliseconds — SAFE
+const regolith = new Regolith("(a+)+b");
+await runWithTimeout(() => regolith.test(attackInput), 5000);
+// → false (returned in < 5ms)
+```
+
+When both engines are tested on the same input and the same vulnerable pattern, `RegExp` hits the timeout every time while Regolith returns immediately.
+
+## What makes Regolith immune
+
+Regolith wraps Rust's `regex` crate via [napi-rs](https://github.com/napi-rs/napi-rs) native bindings. The Rust `regex` crate is built on a **linear-time NFA/DFA** algorithm. It converts regex patterns into a finite automaton where each input character is processed exactly once, regardless of pattern structure. There is no backtracking, so there is no path explosion.
+
+The guarantee holds for any input and any supported pattern. An attacker cannot construct a string that causes Regolith to run longer than O(n) in the length of the input.
+
+<Tip>
+  For a deeper look at how linear-time and exponential-time engines differ algorithmically, see [Linear vs exponential regex time complexity](/security/linear-vs-exponential).
+</Tip>

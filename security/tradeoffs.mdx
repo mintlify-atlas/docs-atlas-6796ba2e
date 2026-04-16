@@ -1,0 +1,147 @@
+---
+title: "Security trade-offs: what Regolith cannot do"
+description: "Learn which regex features Regolith does not support, why those features cause exponential backtracking, and how to restructure patterns that rely on them."
+---
+
+Regolith's linear-time guarantee comes from a deliberate design decision: it excludes two regex features that are incompatible with linear-time execution. This page explains what those features are, why they were excluded, and what the practical impact is for your patterns. It also covers the current server-side-only limitation and the roadmap for broader platform support.
+
+## Why linear time requires giving something up
+
+Linear-time regex engines work by processing each input character exactly once, tracking all possible match states in parallel. This is only possible when the engine can determine, from the pattern alone, a finite set of states the match can be in at any point.
+
+Two features break this property:
+
+- **Backreferences** require the engine to remember what was captured earlier and compare it to future input. The set of possible states depends on the actual matched content, which grows unboundedly.
+- **Look-around** requires the engine to check what exists at a position without consuming characters, potentially looking forward or backward by an unbounded amount.
+
+Both features force the engine into backtracking — trying paths, failing, backing up — which is how exponential worst-case time emerges. The Rust `regex` crate excludes both features by design, and Regolith inherits that decision.
+
+## What are backreferences?
+
+A **backreference** is a pattern element that refers back to what a previous capture group matched. In JavaScript regex syntax, `\1` refers to whatever group 1 captured, `\2` to group 2, and so on.
+
+```js
+// \1 means "match exactly what group 1 matched"
+const pattern = new RegExp("(\\w+)\\s+\\1");
+pattern.test("hello hello"); // true — the word "hello" appears twice
+pattern.test("hello world"); // false — the second word is different
+```
+
+Backreferences are useful for detecting repeated words or validating that opening and closing tags match. However, they require the engine to track what was previously captured and use that value as a match constraint — which cannot be done with a finite automaton.
+
+Regolith does not support backreferences. If you pass a pattern containing `\1`, `\2`, etc., Regolith will throw an error at construction time (the Rust `regex` crate rejects such patterns rather than silently ignoring them).
+
+## What is look-around?
+
+**Look-around** is a zero-width assertion that checks for the presence or absence of a pattern at the current position without consuming any characters. There are four kinds:
+
+| Syntax        | Name               | Description                                     |
+|---------------|--------------------|-------------------------------------------------|
+| `(?=...)`     | Lookahead          | Assert that `...` follows at this position      |
+| `(?!...)`     | Negative lookahead | Assert that `...` does NOT follow               |
+| `(?<=...)`    | Lookbehind         | Assert that `...` precedes this position        |
+| `(?<!...)`    | Negative lookbehind| Assert that `...` does NOT precede this position|
+
+```js
+// Lookahead: match "foo" only when followed by "bar"
+const pattern = new RegExp("foo(?=bar)");
+pattern.test("foobar"); // true
+pattern.test("foobaz"); // false
+
+// Lookbehind: match "bar" only when preceded by "foo"
+const pattern2 = new RegExp("(?<=foo)bar");
+pattern2.test("foobar"); // true
+pattern2.test("bazbar"); // false
+```
+
+Look-around is commonly used in password validators, complex search-and-replace operations, and parsing tasks. Like backreferences, it requires the engine to step outside the current position to evaluate a sub-pattern, which prevents purely parallel state simulation.
+
+Regolith does not support look-around. Patterns containing look-around syntax will throw an error at construction time.
+
+## How the Rust `regex` crate handles this
+
+The Rust [`regex` crate](https://docs.rs/regex/latest/regex/) explicitly documents that it does not support backreferences or look-around. This is not an oversight — it is the mechanism by which the crate can provide a linear-time guarantee. The crate's documentation states directly that these features are excluded to enable O(n) complexity.
+
+When you construct a `Regolith` with a pattern that contains either feature, the Rust layer rejects the pattern and Regolith throws a JavaScript error with the message `Invalid regex pattern: ...` (the Rust crate's error text is included). You will see this at construction time, not silently during a match.
+
+## Practical impact: most patterns are unaffected
+
+The majority of real-world patterns do not use backreferences or look-around. Common use cases — validating email addresses, extracting numbers, parsing URLs, matching identifiers — all work with Regolith without modification.
+
+Patterns that require restructuring are those that use these features for logical purposes. In most cases you can achieve the same validation logic at the application level rather than inside the regex:
+
+```js
+// Before: using a backreference to detect repeated words
+const pattern = new RegExp("(\\w+)\\s+\\1", "i");
+
+// After: split and compare in application code
+function hasRepeatedWord(input) {
+    const words = input.split(/\s+/);
+    for (let i = 0; i < words.length - 1; i++) {
+        if (words[i].toLowerCase() === words[i + 1].toLowerCase()) {
+            return true;
+        }
+    }
+    return false;
+}
+```
+
+<Tip>
+  If you are unsure whether your pattern uses backreferences or look-around, construct a `new Regolith(pattern)` and catch any error thrown. If the constructor succeeds, the pattern is compatible with Regolith.
+</Tip>
+
+## Limitations
+
+### Server-side only (no client-side bundler support)
+
+Regolith uses `.node` native binaries produced by [napi-rs](https://github.com/napi-rs/napi-rs). These binaries contain compiled Rust code for your specific platform and architecture. Client-side JavaScript bundlers — Webpack, Vite, esbuild, and similar tools — cannot bundle `.node` files for delivery to a browser.
+
+If you attempt to import Regolith in a component that runs in the browser — for example, a React component with `"use client"` — you will see an error like:
+
+```
+No loader is configured for ".node" files:
+node_modules/@regolithjs/regolith-linux-x64-gnu/regolith.linux-x64-gnu.node
+```
+
+This error means your bundler encountered the `.node` file and has no way to process it.
+
+**What to do:** Use Regolith in server-side code only. This includes:
+
+- Node.js HTTP servers (Express, Fastify, Hapi)
+- Next.js API routes and server components
+- Serverless functions (AWS Lambda, Vercel Functions, Cloudflare Workers running Node.js)
+- CLI tools and scripts
+
+<Note>
+  Servers are the primary target of ReDoS attacks, not browser clients. Protecting server-side regex is the highest-impact place to adopt Regolith.
+</Note>
+
+WASM-based support — which would allow Regolith to run inside a browser without a native binary — is tracked in [issue #40](https://github.com/JakeRoggenbuck/regolith/issues/40). This may involve compiling the Rust `regex` crate to WebAssembly or implementing a custom linear-time engine.
+
+## FAQ
+
+<AccordionGroup>
+  <Accordion title="Will Regolith throw if my pattern contains a backreference?">
+    Yes. The Rust `regex` crate rejects patterns with backreferences at compile time. `new Regolith("(\\w+)\\s+\\1")` throws immediately with `Invalid regex pattern: ...`. You will not get a silent failure or incorrect match result.
+  </Accordion>
+
+  <Accordion title="Can I use lookahead to validate passwords with Regolith?">
+    No. Look-around (including `(?=...)` lookahead) is not supported. You can replicate most look-around logic by running multiple separate Regolith patterns — for example, one pattern to check for an uppercase letter, another to check for a digit — and combining the results in JavaScript.
+  </Accordion>
+
+  <Accordion title="Is the trade-off worth it?">
+    For the Rust ecosystem, yes — the Rust `regex` crate is one of the most widely used regex libraries in the world and the trade-off has been validated at scale. For JavaScript, the answer depends on your patterns. If none of your patterns use backreferences or look-around (most don't), you get linear-time safety with no API changes. If some do, you need to restructure those patterns.
+  </Accordion>
+
+  <Accordion title="Why can't Regolith support look-around and still be linear time?">
+    Linear-time NFA simulation works by tracking all possible match states simultaneously as the engine reads each character. Look-around requires evaluating a sub-pattern at a position without advancing — this can produce an unbounded number of states depending on input content, which breaks the parallel-state model. No finite-automaton-based engine supports look-around and guarantees linear time.
+  </Accordion>
+
+  <Accordion title="Can I use Regolith in a Next.js project?">
+    You can use Regolith in Next.js server components, API routes, and middleware — anywhere your code runs in Node.js. You cannot use it in client components (`"use client"`) or anywhere the code is bundled for the browser. The pattern is to place all Regolith usage in server-side files and pass the results (strings, booleans) to the client.
+  </Accordion>
+
+  <Accordion title="What happens if I import Regolith on the client side?">
+    Your bundler will throw a build error when it encounters the `.node` file: `No loader is configured for ".node" files`. This is a hard build failure, not a runtime error, so you will catch it before deploying.
+  </Accordion>
+</AccordionGroup>
